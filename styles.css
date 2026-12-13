@@ -847,6 +847,47 @@ strong {
   flex-wrap: wrap;
 }
 
+/* Plain-language assessment guidance */
+.assessment-guide {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  background: #E7F2FF;
+  border: var(--border-main);
+  border-radius: var(--radius-main);
+  box-shadow: var(--shadow-hard);
+  padding: 1.1rem 1.25rem;
+  margin: 0 0 2rem;
+}
+
+.guide-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #111;
+  border-radius: 50%;
+  background: var(--color-blue);
+  font-family: var(--font-heading);
+  font-weight: 800;
+}
+
+.assessment-guide strong { font-family: var(--font-heading); }
+.assessment-guide p { margin: 0.3rem 0 0; color: #333; font-size: 0.9rem; line-height: 1.5; }
+
+.clinical-tag {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid #111;
+  border-radius: 3px;
+  background: var(--color-yellow);
+  font-size: 0.65rem;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+
 /* Assessment 2-Column Layout */
 .assessment-layout {
   display: grid;
@@ -873,6 +914,7 @@ strong {
   float: left;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.65rem;
   font-family: var(--font-heading);
   font-weight: 800;
@@ -894,6 +936,7 @@ strong {
 }
 
 .form-grid-2 {
+  clear: both;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 1.25rem;
@@ -901,6 +944,7 @@ strong {
 }
 
 .form-grid-3 {
+  clear: both;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1.25rem;
@@ -969,6 +1013,30 @@ strong {
   font-size: 0.74rem;
   color: #555;
   line-height: 1.35;
+}
+
+.form-input.input-error,
+.form-select.input-error {
+  border-color: #b91c1c;
+  background-color: #FFF5F5;
+  box-shadow: 4px 4px 0 #b91c1c;
+}
+
+.form-validation-alert {
+  background: #FEE2E2;
+  color: #111111;
+  border: var(--border-main);
+  border-radius: var(--radius-main);
+  box-shadow: var(--shadow-sm);
+  padding: 0.9rem 1.15rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.form-validation-alert ul {
+  margin: 0.4rem 0 0 1.2rem;
+  font-weight: 600;
 }
 
 .form-submit-row {
@@ -1173,6 +1241,7 @@ strong {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.45rem 0.65rem;
   background: #FFF;
   border: 2px solid #111;
@@ -1180,6 +1249,65 @@ strong {
   box-shadow: 2px 2px 0 #111;
   font-size: 0.82rem;
   font-weight: 700;
+}
+
+/* Entered Clinical Parameters Summary inside Report */
+.report-inputs-box {
+  background: #FFFFFF;
+  border: var(--border-main);
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-main);
+  padding: 1.15rem;
+}
+
+.report-inputs-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.report-inputs-header .box-heading {
+  margin-bottom: 0;
+}
+
+.report-meta-stamp {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #555;
+}
+
+.report-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem 0.75rem;
+}
+
+.report-input-item {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.55rem;
+  background: var(--bg-cream);
+  border: 1.5px solid #111;
+  border-radius: var(--radius-sm);
+}
+
+.report-input-item dt {
+  font-family: var(--font-heading);
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #444;
+}
+
+.report-input-item dd {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #111;
+  margin: 0.1rem 0 0;
 }
 
 /* What to do next card */
@@ -2014,5 +2142,97 @@ strong {
 
   .preset-buttons .btn {
     flex: 1 1 calc(50% - 0.5rem);
+  }
+
+  .assessment-guide {
+    padding: 1rem;
+  }
+
+  .report-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   PRINT STYLESHEET — Clean Clinical Summary Report Output
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 12mm;
+    size: auto;
+  }
+
+  html, body {
+    background: #FFFFFF !important;
+    color: #111111 !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .mobile-topbar,
+  .drawer-backdrop,
+  .sidebar,
+  .page-header,
+  .preset-selector-bar,
+  .assessment-guide,
+  .assessment-form,
+  .result-placeholder-card,
+  .result-actions-row,
+  .view-panel:not(.active) {
+    display: none !important;
+  }
+
+  .app-layout {
+    display: block !important;
+    min-height: auto !important;
+  }
+
+  .main-content {
+    margin-left: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+  }
+
+  .view-panel.active {
+    display: block !important;
+    animation: none !important;
+  }
+
+  .assessment-layout {
+    display: block !important;
+  }
+
+  .assessment-result-area {
+    position: static !important;
+    width: 100% !important;
+  }
+
+  .result-computed-card {
+    box-shadow: none !important;
+    border-width: 2px !important;
+    padding: 1rem !important;
+    gap: 0.9rem !important;
+    animation: none !important;
+  }
+
+  .result-score-hero,
+  .result-explanation-box,
+  .factors-breakdown-box,
+  .report-inputs-box,
+  .next-steps-card,
+  .result-disclaimer-box,
+  .badge,
+  .meter-bar-track,
+  .factors-list li {
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .report-inputs-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
   }
 }

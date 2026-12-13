@@ -1,13 +1,14 @@
 import http.server
 import json
-import os
+import socket
 import socketserver
 from pathlib import Path
 
 import joblib
 import pandas as pd
 
-PORT = 8000
+DEFAULT_PORT = 8000
+MAX_PORT_ATTEMPTS = 10
 APP_DIR = Path(__file__).parent.resolve()
 MODEL_PATH = APP_DIR / "heart_disease_model.pkl"
 
@@ -21,6 +22,13 @@ if MODEL_PATH.exists():
         print(f"[CardioCheck] Error loading model: {e}")
 
 
+def parse_number(value, default, cast=float):
+    """Safely parse numeric request fields, falling back to default when blank or null."""
+    if value is None or value == "":
+        return cast(default)
+    return cast(value)
+
+
 class CardioCheckHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(APP_DIR), **kwargs)
@@ -30,21 +38,23 @@ class CardioCheckHandler(http.server.SimpleHTTPRequestHandler):
             content_length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(content_length).decode("utf-8")
             try:
-                data = json.loads(body)
-                
+                data = json.loads(body) if body.strip() else {}
+                if not isinstance(data, dict):
+                    raise ValueError("Request JSON body must be an object.")
+
                 # Format into DataFrame matching scikit-learn training columns
                 input_df = pd.DataFrame([{
-                    "Age": float(data.get("Age", 50)),
-                    "Sex": str(data.get("Sex", "M")),
-                    "ChestPainType": str(data.get("ChestPainType", "ASY")),
-                    "RestingBP": float(data.get("RestingBP", 120)),
-                    "Cholesterol": float(data.get("Cholesterol", 200)),
-                    "FastingBS": int(data.get("FastingBS", 0)),
-                    "RestingECG": str(data.get("RestingECG", "Normal")),
-                    "MaxHR": float(data.get("MaxHR", 150)),
-                    "ExerciseAngina": str(data.get("ExerciseAngina", "N")),
-                    "Oldpeak": float(data.get("Oldpeak", 1.0)),
-                    "ST_Slope": str(data.get("ST_Slope", "Flat"))
+                    "Age": parse_number(data.get("Age"), 50, float),
+                    "Sex": str(data.get("Sex") or "M"),
+                    "ChestPainType": str(data.get("ChestPainType") or "ASY"),
+                    "RestingBP": parse_number(data.get("RestingBP"), 120, float),
+                    "Cholesterol": parse_number(data.get("Cholesterol"), 200, float),
+                    "FastingBS": parse_number(data.get("FastingBS"), 0, int),
+                    "RestingECG": str(data.get("RestingECG") or "Normal"),
+                    "MaxHR": parse_number(data.get("MaxHR"), 150, float),
+                    "ExerciseAngina": str(data.get("ExerciseAngina") or "N"),
+                    "Oldpeak": parse_number(data.get("Oldpeak"), 1.0, float),
+                    "ST_Slope": str(data.get("ST_Slope") or "Flat")
                 }])
 
                 if model is not None:
@@ -53,8 +63,8 @@ class CardioCheckHandler(http.server.SimpleHTTPRequestHandler):
                     raw_prob = 0.50
 
                 # Supplemental adjustment for UCI fields ca & thal
-                ca = int(data.get("ca", 0))
-                thal = str(data.get("thal", "normal"))
+                ca = max(0, min(3, parse_number(data.get("ca"), 0, int)))
+                thal = str(data.get("thal") or "normal")
                 adj = 0.0
                 if ca > 0:
                     adj += min(0.20, ca * 0.08)
@@ -90,11 +100,32 @@ class CardioCheckHandler(http.server.SimpleHTTPRequestHandler):
         self.send_error(404, "Endpoint Not Found")
 
 
+class CardioCheckServer(socketserver.ThreadingTCPServer):
+    """Small local-only web server that can handle more than one browser request."""
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def create_local_server():
+    """Use port 8000 when possible, otherwise use the next free local port."""
+    last_error = None
+    for port in range(DEFAULT_PORT, DEFAULT_PORT + MAX_PORT_ATTEMPTS):
+        try:
+            return CardioCheckServer(("127.0.0.1", port), CardioCheckHandler), port
+        except OSError as error:
+            last_error = error
+
+    raise RuntimeError(
+        f"Could not use local ports {DEFAULT_PORT}-{DEFAULT_PORT + MAX_PORT_ATTEMPTS - 1}. "
+        "Close any old CardioCheck server and try again."
+    ) from last_error
+
+
 def run():
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("", PORT), CardioCheckHandler) as httpd:
-        print(f"[CardioCheck] Web app serving at http://localhost:{PORT}")
-        print(f"[CardioCheck] Press Ctrl+C to stop.")
+    httpd, port = create_local_server()
+    with httpd:
+        print(f"[CardioCheck] Web app is ready: http://localhost:{port}", flush=True)
+        print("[CardioCheck] Press Ctrl+C to stop the server.", flush=True)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

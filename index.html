@@ -286,7 +286,7 @@
               🟡 LOAD MODERATE PROFILE (54yo, Elevated BP)
             </button>
             <button class="btn btn-outline" onclick="CardioApp.loadProfilePreset('high')">
-              🔴 LOAD HIGH RISK PROFILE (61yo, Flat ST, Angina)
+              🔴 LOAD HIGH RISK PROFILE (63yo, Flat ST, Angina)
             </button>
           </div>
         </div>
@@ -309,12 +309,20 @@
 
         <!-- Preset Quick Bar -->
         <div class="preset-selector-bar">
-          <span class="preset-label">QUICK TEST PRESETS:</span>
+          <span class="preset-label">EXPLORE WITH A SAMPLE:</span>
           <div class="preset-buttons">
             <button type="button" class="btn btn-sm btn-green" id="presetLowBtn">LOW RISK PROFILE</button>
             <button type="button" class="btn btn-sm btn-yellow" id="presetModBtn">MODERATE RISK PROFILE</button>
             <button type="button" class="btn btn-sm btn-coral" id="presetHighBtn">HIGH RISK PROFILE</button>
             <button type="button" class="btn btn-sm btn-outline" id="presetResetBtn">RESET ALL FIELDS</button>
+          </div>
+        </div>
+
+        <div class="assessment-guide" role="note">
+          <div class="guide-icon" aria-hidden="true">1</div>
+          <div>
+            <strong>Use values from a health report or exercise test.</strong>
+            <p>Start with the everyday measurements below. The fields marked <span class="clinical-tag">REPORT ONLY</span> need an ECG, stress-test, or scan report—do not guess them. You can use a sample profile to see how the tool works.</p>
           </div>
         </div>
 
@@ -326,26 +334,26 @@
             <fieldset class="form-section-card">
               <legend class="section-legend">
                 <span class="section-badge">01</span>
-                PERSONAL PROFILE
+                ABOUT THE PERSON
               </legend>
               <div class="form-grid-2">
                 <div class="form-group">
                   <label for="inputAge" class="form-label">
-                    Patient Age (Years) <span class="req">*</span>
+                    Age (years) <span class="req">*</span>
                   </label>
                   <input type="number" id="inputAge" name="age" class="form-input" min="18" max="100" value="54" required>
-                  <span class="form-helper">Range: 18 - 100 years. Age increases vascular stiffening.</span>
+                  <span class="form-helper">Enter the person's age (18–100).</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputSex" class="form-label">
-                    Biological Sex <span class="req">*</span>
+                    Sex in the training data <span class="req">*</span>
                   </label>
                   <select id="inputSex" name="sex" class="form-select" required>
-                    <option value="M" selected>Male (M)</option>
-                    <option value="F">Female (F)</option>
+                    <option value="M" selected>Male</option>
+                    <option value="F">Female</option>
                   </select>
-                  <span class="form-helper">Biological sex definition utilized in training dataset cohort.</span>
+                  <span class="form-helper">The original dataset records sex in these two categories.</span>
                 </div>
               </div>
             </fieldset>
@@ -354,34 +362,34 @@
             <fieldset class="form-section-card">
               <legend class="section-legend">
                 <span class="section-badge">02</span>
-                VITAL SIGNS & LABS
+                EVERYDAY HEALTH NUMBERS
               </legend>
               <div class="form-grid-3">
                 <div class="form-group">
                   <label for="inputBP" class="form-label">
-                    Resting BP (mm Hg) <span class="req">*</span>
+                    Resting blood pressure (top number) <span class="req">*</span>
                   </label>
                   <input type="number" id="inputBP" name="restingBP" class="form-input" min="80" max="220" value="130" required>
-                  <span class="form-helper">Systolic resting pressure. Normal is &lt; 120 mm Hg.</span>
+                  <span class="form-helper">Use the top number from a calm, seated reading. Example: 120/80 → enter 120.</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputChol" class="form-label">
-                    Serum Cholesterol (mg/dL) <span class="req">*</span>
+                    Total cholesterol (mg/dL) <span class="req">*</span>
                   </label>
                   <input type="number" id="inputChol" name="cholesterol" class="form-input" min="100" max="600" value="230" required>
-                  <span class="form-helper">Total serum cholesterol. Desirable level is &lt; 200 mg/dL.</span>
+                  <span class="form-helper">Find “total cholesterol” on a blood-test report. A commonly desirable value is below 200.</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputFBS" class="form-label">
-                    Fasting Blood Sugar &gt; 120 mg/dL <span class="req">*</span>
+                    Was fasting blood sugar over 120 mg/dL? <span class="req">*</span>
                   </label>
                   <select id="inputFBS" name="fastingBS" class="form-select" required>
-                    <option value="0" selected>No (&le; 120 mg/dL - Normal)</option>
-                    <option value="1">Yes (&gt; 120 mg/dL - Elevated/Diabetic)</option>
+                    <option value="0" selected>No / 120 or below</option>
+                    <option value="1">Yes / above 120</option>
                   </select>
-                  <span class="form-helper">Fasting glucose marker for metabolic / diabetic syndrome.</span>
+                  <span class="form-helper">Use a result taken after fasting. Ask a clinician if you are unsure.</span>
                 </div>
               </div>
             </fieldset>
@@ -390,64 +398,64 @@
             <fieldset class="form-section-card">
               <legend class="section-legend">
                 <span class="section-badge">03</span>
-                CLINICAL TEST RESULTS
+                CLINICAL REPORT VALUES <span class="clinical-tag">REPORT ONLY</span>
               </legend>
               <div class="form-grid-2">
                 <div class="form-group">
                   <label for="inputECG" class="form-label">
-                    Resting ECG Result <span class="req">*</span>
+                    Resting ECG result <span class="req">*</span>
                   </label>
                   <select id="inputECG" name="restingECG" class="form-select" required>
-                    <option value="Normal" selected>Normal — Baseline rhythm</option>
-                    <option value="ST">ST — Having ST-T wave abnormality</option>
-                    <option value="LVH">LVH — Probable Left Ventricular Hypertrophy</option>
+                    <option value="Normal" selected>Normal (from report)</option>
+                    <option value="ST">ST-T abnormality (from report)</option>
+                    <option value="LVH">LVH / enlarged left ventricle sign (from report)</option>
                   </select>
-                  <span class="form-helper">Standard 12-lead electrocardiogram waveform reading.</span>
+                  <span class="form-helper">Copy this exactly from an ECG report. Do not choose based on symptoms.</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputSTSlope" class="form-label">
-                    ST Segment Slope <span class="req">*</span>
+                    ST segment slope (exercise test) <span class="req">*</span>
                   </label>
                   <select id="inputSTSlope" name="stSlope" class="form-select" required>
-                    <option value="Up">Up — Upsloping (typically benign pattern)</option>
-                    <option value="Flat" selected>Flat — Horizontal ST (elevated ischemia risk)</option>
-                    <option value="Down">Down — Downsloping (severe ischemic pattern)</option>
+                    <option value="Up">Up-sloping (from report)</option>
+                    <option value="Flat" selected>Flat (from report)</option>
+                    <option value="Down">Down-sloping (from report)</option>
                   </select>
-                  <span class="form-helper">Key feature split: Slope of peak exercise ST segment.</span>
+                  <span class="form-helper">This is an exercise-ECG measurement. Use only a clinician’s report.</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputOldpeak" class="form-label">
-                    Oldpeak / ST Depression (mm) <span class="req">*</span>
+                    ST depression / “oldpeak” (mm) <span class="req">*</span>
                   </label>
                   <input type="number" id="inputOldpeak" name="oldpeak" class="form-input" min="0" max="6.5" step="0.1" value="1.2" required>
-                  <span class="form-helper">ST depression induced by exercise relative to resting baseline.</span>
+                  <span class="form-helper">A number listed on an exercise ECG report; it is not a symptom score.</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputVessels" class="form-label">
-                    Major Vessels Colored by Fluoroscopy (ca)
+                    Number of major vessels seen in scan
                   </label>
                   <select id="inputVessels" name="ca" class="form-select">
-                    <option value="0" selected>0 Major Vessels with Blockage</option>
-                    <option value="1">1 Major Vessel Colored</option>
-                    <option value="2">2 Major Vessels Colored</option>
-                    <option value="3">3 Major Vessels Colored</option>
+                    <option value="0" selected>0 (from angiography report)</option>
+                    <option value="1">1 (from angiography report)</option>
+                    <option value="2">2 (from angiography report)</option>
+                    <option value="3">3 (from angiography report)</option>
                   </select>
-                  <span class="form-helper">Fluoroscopy angiogram vessel count (0 to 3).</span>
+                  <span class="form-helper">Only enter this if an angiography/fluoroscopy report provides it.</span>
                 </div>
 
                 <div class="form-group form-col-span-2">
                   <label for="inputThal" class="form-label">
-                    Thalassemia Stress Test Result (thal)
+                    Nuclear stress scan result
                   </label>
                   <select id="inputThal" name="thal" class="form-select">
-                    <option value="normal" selected>Normal Myocardial Perfusion (Normal)</option>
-                    <option value="fixed">Fixed Defect (Prior infarction scar tissue)</option>
-                    <option value="reversable">Reversible Defect (Active inducible ischemia during stress)</option>
+                    <option value="normal" selected>Normal perfusion (from report)</option>
+                    <option value="fixed">Fixed defect (from report)</option>
+                    <option value="reversable">Reversible defect (from report)</option>
                   </select>
-                  <span class="form-helper">Nuclear thallium scan perfusion classification.</span>
+                  <span class="form-helper">Only use the wording on a nuclear stress-scan report.</span>
                 </div>
               </div>
             </fieldset>
@@ -456,50 +464,53 @@
             <fieldset class="form-section-card">
               <legend class="section-legend">
                 <span class="section-badge">04</span>
-                EXERCISE & SYMPTOMS
+                EXERCISE-TEST & SYMPTOM DETAILS
               </legend>
               <div class="form-grid-3">
                 <div class="form-group">
                   <label for="inputCP" class="form-label">
-                    Chest Pain Type <span class="req">*</span>
+                    Chest discomfort type <span class="req">*</span>
                   </label>
                   <select id="inputCP" name="chestPainType" class="form-select" required>
-                    <option value="ASY" selected>ASY — Asymptomatic / Silent</option>
-                    <option value="ATA">ATA — Atypical Angina</option>
-                    <option value="NAP">NAP — Non-Anginal Pain</option>
-                    <option value="TA">TA — Typical Angina</option>
+                    <option value="ASY" selected>No chest-pain symptoms recorded</option>
+                    <option value="ATA">Atypical angina (clinician-recorded)</option>
+                    <option value="NAP">Non-heart-related pain (clinician-recorded)</option>
+                    <option value="TA">Typical angina (clinician-recorded)</option>
                   </select>
-                  <span class="form-helper">Note: ASY patients in dataset often have higher hidden ischemia.</span>
+                  <span class="form-helper">Use the clinician’s category if available; this is not a diagnosis you should make yourself.</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputMaxHR" class="form-label">
-                    Max Heart Rate Achieved (bpm) <span class="req">*</span>
+                    Highest heart rate during exercise test (bpm) <span class="req">*</span>
                   </label>
                   <input type="number" id="inputMaxHR" name="maxHR" class="form-input" min="60" max="220" value="142" required>
-                  <span class="form-helper">Peak pulse achieved during physical exercise testing.</span>
+                  <span class="form-helper">Copy the peak number from a treadmill/exercise test report.</span>
                 </div>
 
                 <div class="form-group">
                   <label for="inputAngina" class="form-label">
-                    Exercise-Induced Angina <span class="req">*</span>
+                    Chest discomfort during exercise test <span class="req">*</span>
                   </label>
                   <select id="inputAngina" name="exerciseAngina" class="form-select" required>
-                    <option value="N">No (No exertional chest tightness)</option>
-                    <option value="Y" selected>Yes (Pain triggered by exertion)</option>
+                    <option value="N">No</option>
+                    <option value="Y" selected>Yes</option>
                   </select>
-                  <span class="form-helper">Indicates oxygen supply-demand deficit under cardiac stress.</span>
+                  <span class="form-helper">Choose what was observed during a supervised exercise test.</span>
                 </div>
               </div>
             </fieldset>
 
+            <!-- Validation Error Banner (hidden unless invalid input) -->
+            <div class="form-validation-alert" id="formValidationAlert" role="alert" style="display: none;"></div>
+
             <!-- Form Action Submit Button -->
             <div class="form-submit-row">
               <button type="submit" class="btn btn-primary btn-xl" id="submitAssessmentBtn">
-                ANALYZE HEART RISK →
+                SEE EDUCATIONAL RISK ESTIMATE →
               </button>
               <p class="submit-note">
-                ⚡ Instant multivariate analysis using the calibrated Random Forest pipeline.
+                Takes a few seconds. Your result explains the main patterns—not a diagnosis.
               </p>
             </div>
           </form>
@@ -513,9 +524,9 @@
                   <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
                 </svg>
               </div>
-              <h3 class="placeholder-title">AWAITING CLINICAL DATA</h3>
+              <h3 class="placeholder-title">YOUR CLEAR RESULT WILL APPEAR HERE</h3>
               <p class="placeholder-text">
-                Fill in the patient's parameters on the left or select a preset, then click <strong>“ANALYZE HEART RISK →”</strong> to compute the educational model estimate.
+                Enter values from a health report on the left, or use a sample profile. Then select <strong>“SEE EDUCATIONAL RISK ESTIMATE”</strong>.
               </p>
               <button type="button" class="btn btn-secondary btn-sm" onclick="CardioApp.loadProfilePreset('moderate')">
                 TRY MODERATE RISK PROFILE
@@ -525,13 +536,13 @@
             <!-- Active Computed Result Card (hidden until submitted) -->
             <div class="result-computed-card" id="resultCard" style="display: none;">
               <div class="result-top-badge-row">
-                <span class="badge badge-black">MODEL ESTIMATE RESULT</span>
+                <span class="badge badge-black">EDUCATIONAL MODEL ESTIMATE</span>
                 <span class="badge" id="riskBadgeTag">CALCULATING</span>
               </div>
 
               <div class="result-score-hero">
                 <div class="risk-prob-number" id="riskProbabilityValue">--%</div>
-                <div class="risk-prob-caption">ESTIMATED RISK PROBABILITY</div>
+                <div class="risk-prob-caption">PATTERN MATCH IN THE TRAINING DATA</div>
               </div>
 
               <!-- Neo-Brutalist Meter -->
@@ -552,7 +563,7 @@
               <div class="result-explanation-box" id="resultExplanationBox">
                 <h4 class="box-heading">
                   <span class="icon-indicator"></span>
-                  PLAIN-LANGUAGE EXPLANATION
+                  WHAT THIS MEANS
                 </h4>
                 <p id="resultExplanationText">
                   Analysis indicates risk factors consistent with historical dataset patterns.
@@ -561,10 +572,21 @@
 
               <!-- Top Contributing Patient Indicators -->
               <div class="factors-breakdown-box">
-                <h4 class="box-heading">PRIMARY INFLUENTIAL FACTORS</h4>
+                <h4 class="box-heading">WHAT MOST AFFECTED THIS RESULT</h4>
                 <ul class="factors-list" id="factorsList">
                   <!-- Dynamically populated -->
                 </ul>
+              </div>
+
+              <!-- Entered Clinical Parameters Summary (for clinician review & print/export) -->
+              <div class="report-inputs-box" id="reportInputsBox">
+                <div class="report-inputs-header">
+                  <h4 class="box-heading">ENTERED VALUES SUMMARY</h4>
+                  <span class="report-meta-stamp" id="reportTimestamp"></span>
+                </div>
+                <dl class="report-inputs-grid" id="reportInputsGrid">
+                  <!-- Dynamically populated -->
+                </dl>
               </div>
 
               <!-- What To Do Next Card -->
@@ -590,9 +612,12 @@
               <!-- Secondary Actions -->
               <div class="result-actions-row">
                 <button type="button" class="btn btn-outline btn-sm" id="printReportBtn">
-                  🖨️ PRINT / EXPORT SUMMARY
+                  🖨️ PRINT REPORT
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+                <button type="button" class="btn btn-primary btn-sm" id="exportReportBtn">
+                  ⬇️ EXPORT SUMMARY
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="modifyValuesBtn">
                   MODIFY VALUES ↑
                 </button>
               </div>

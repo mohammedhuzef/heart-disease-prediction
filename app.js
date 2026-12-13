@@ -28,8 +28,8 @@ const CardioApp = (() => {
     },
     moderate: {
       age: 54, sex: "M", restingBP: 135, cholesterol: 235, fastingBS: "0",
-      restingECG: "Normal", stSlope: "Flat", oldpeak: 1.0, ca: "1", thal: "normal",
-      chestPainType: "NAP", maxHR: 142, exerciseAngina: "N"
+      restingECG: "Normal", stSlope: "Flat", oldpeak: 0.8, ca: "0", thal: "normal",
+      chestPainType: "NAP", maxHR: 152, exerciseAngina: "N"
     },
     high: {
       age: 63, sex: "M", restingBP: 158, cholesterol: 288, fastingBS: "1",
@@ -38,8 +38,10 @@ const CardioApp = (() => {
     }
   };
 
-  // DOM Elements cache
+  // DOM Elements cache & latest computed report state
   let elements = {};
+  let lastReportData = null;
+  let activeRequestId = 0;
 
   function init() {
     cacheElements();
@@ -64,6 +66,7 @@ const CardioApp = (() => {
       heroStartBtn: document.getElementById('heroStartBtn'),
       heroScorecardBtn: document.getElementById('heroScorecardBtn'),
       form: document.getElementById('riskAssessmentForm'),
+      validationAlert: document.getElementById('formValidationAlert'),
       resultCard: document.getElementById('resultCard'),
       resultPlaceholder: document.getElementById('resultPlaceholder'),
       riskProbVal: document.getElementById('riskProbabilityValue'),
@@ -72,7 +75,10 @@ const CardioApp = (() => {
       explanationBox: document.getElementById('resultExplanationBox'),
       explanationText: document.getElementById('resultExplanationText'),
       factorsList: document.getElementById('factorsList'),
+      reportInputsGrid: document.getElementById('reportInputsGrid'),
+      reportTimestamp: document.getElementById('reportTimestamp'),
       nextStepsBody: document.getElementById('nextStepsBody'),
+      modifyValuesBtn: document.getElementById('modifyValuesBtn'),
       featureContainer: document.getElementById('featureBarsContainer'),
       rocContainer: document.getElementById('rocChartContainer'),
       prContainer: document.getElementById('prChartContainer')
@@ -178,26 +184,97 @@ const CardioApp = (() => {
     f.maxHR.value = data.maxHR;
     f.exerciseAngina.value = data.exerciseAngina;
 
-    // Automatically trigger analysis for seamless preview
+    // Clear any stale validation state and trigger analysis for seamless preview
+    clearValidationErrors();
     calculateAndDisplayRisk();
   }
 
   function resetForm() {
     elements.form.reset();
+    clearValidationErrors();
+    lastReportData = null;
+    if (elements.reportInputsGrid) elements.reportInputsGrid.innerHTML = '';
+    if (elements.reportTimestamp) elements.reportTimestamp.textContent = '';
     elements.resultCard.style.display = 'none';
     elements.resultPlaceholder.style.display = 'flex';
   }
 
-  // 4. Form Submission & Risk Prediction Calculation
+  // 4. Form Validation, Submission & Risk Prediction Calculation
+  const NUMERIC_RULES = [
+    { name: 'age', label: 'Age', min: 18, max: 100, unit: 'years' },
+    { name: 'restingBP', label: 'Resting blood pressure', min: 80, max: 220, unit: 'mm Hg' },
+    { name: 'cholesterol', label: 'Total cholesterol', min: 100, max: 600, unit: 'mg/dL' },
+    { name: 'oldpeak', label: 'ST depression ("oldpeak")', min: 0, max: 6.5, unit: 'mm' },
+    { name: 'maxHR', label: 'Highest exercise heart rate', min: 60, max: 220, unit: 'bpm' }
+  ];
+
+  function clearValidationErrors() {
+    if (elements.validationAlert) {
+      elements.validationAlert.style.display = 'none';
+      elements.validationAlert.innerHTML = '';
+    }
+    elements.form?.querySelectorAll('.input-error').forEach(el => {
+      el.classList.remove('input-error');
+      el.removeAttribute('aria-invalid');
+    });
+  }
+
+  function validateAssessmentForm() {
+    clearValidationErrors();
+    const f = elements.form;
+    const errors = [];
+    let firstInvalidField = null;
+
+    NUMERIC_RULES.forEach(rule => {
+      const input = f[rule.name];
+      if (!input) return;
+      const raw = String(input.value ?? '').trim();
+      const val = Number(raw);
+      if (raw === '' || Number.isNaN(val) || val < rule.min || val > rule.max) {
+        input.classList.add('input-error');
+        input.setAttribute('aria-invalid', 'true');
+        if (!firstInvalidField) firstInvalidField = input;
+        errors.push(`${rule.label} must be between ${rule.min} and ${rule.max} ${rule.unit}.`);
+      }
+    });
+
+    if (errors.length > 0 && elements.validationAlert) {
+      const heading = document.createElement('div');
+      heading.textContent = 'Please check the highlighted values before generating the report:';
+      const ul = document.createElement('ul');
+      errors.forEach(msg => {
+        const li = document.createElement('li');
+        li.textContent = msg;
+        ul.appendChild(li);
+      });
+      elements.validationAlert.appendChild(heading);
+      elements.validationAlert.appendChild(ul);
+      elements.validationAlert.style.display = 'block';
+      firstInvalidField?.focus();
+      return false;
+    }
+
+    return true;
+  }
+
   function setupFormSubmission() {
     if (!elements.form) return;
+    elements.form.addEventListener('input', (e) => {
+      const target = e.target;
+      if (target && target.classList?.contains('input-error')) {
+        target.classList.remove('input-error');
+        target.removeAttribute('aria-invalid');
+      }
+    });
     elements.form.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (!validateAssessmentForm()) return;
       calculateAndDisplayRisk();
     });
   }
 
   async function calculateAndDisplayRisk() {
+    const requestId = ++activeRequestId;
     const f = elements.form;
     const formData = {
       Age: Number(f.age.value),
@@ -216,6 +293,7 @@ const CardioApp = (() => {
     };
 
     let probability = null;
+    let sourceLabel = 'Calibrated Local Engine';
 
     // Try live server API first
     try {
@@ -226,18 +304,25 @@ const CardioApp = (() => {
       });
       if (response.ok) {
         const json = await response.json();
-        probability = json.probability;
+        if (typeof json.probability === 'number' && !Number.isNaN(json.probability)) {
+          probability = json.probability;
+          sourceLabel = json.model_name || 'RandomForestClassifier-200';
+        }
       }
     } catch (err) {
       // API not active or static environment, fallback to internal engine
     }
 
+    // Ignore stale responses if user triggered a newer calculation
+    if (requestId !== activeRequestId) return;
+
     // High-fidelity fallback calibrated against the trained model
-    if (probability === null || isNaN(probability)) {
+    if (probability === null || Number.isNaN(probability)) {
       probability = computeCalibratedRisk(formData);
+      sourceLabel = 'Calibrated Local Engine';
     }
 
-    displayResults(probability, formData);
+    displayResults(probability, formData, sourceLabel);
   }
 
   /**
@@ -291,14 +376,16 @@ const CardioApp = (() => {
     // Major vessels & Thal (UCI supplemental)
     if (d.ca > 0) logit += (d.ca * 0.55);
     if (d.thal === 'reversable') logit += 0.75;
+    else if (d.thal === 'fixed') logit += 0.35;
 
     // Sigmoid transformation with boundary clipping
     const p = 1 / (1 + Math.exp(-logit));
     return Math.min(0.99, Math.max(0.01, p));
   }
 
-  function displayResults(probability, d) {
+  function displayResults(probability, d, sourceLabel = 'Calibrated Local Engine') {
     const pct = Math.round(probability * 100);
+    const generatedAt = new Date().toLocaleString();
 
     // Hide placeholder, reveal result card
     elements.resultPlaceholder.style.display = 'none';
@@ -311,68 +398,96 @@ const CardioApp = (() => {
     elements.meterFill.style.width = `${pct}%`;
 
     // Categorization
-    let category = "LOW RISK";
+    let category = "LOWER PATTERN MATCH";
     let badgeClass = "badge-green";
     let meterColor = "#B6FF4A";
     let iconSvg = "✅";
     let explanation = "";
     let nextStepsHtml = "";
+    let nextStepsList = [];
 
     if (pct < 35) {
-      category = "LOW RISK";
+      category = "LOWER PATTERN MATCH";
       badgeClass = "badge-green";
       meterColor = "#B6FF4A";
       iconSvg = "✅";
-      explanation = `The model identifies a <strong>Low Risk (${pct}%)</strong> cardiac profile. Key indicators such as upsloping ST wave, absence of exertional angina, and healthy functional capacity align with normal historical benchmarks.`;
+      explanation = `This profile has a <strong>lower (${pct}%) match with higher-risk patterns</strong> in the training data. The information entered—such as the exercise-test pattern and no exercise-related chest discomfort—looks more like the lower-risk group in that historical dataset.`;
+      nextStepsList = [
+        "Continue healthy habits and regular checkups.",
+        "Keep an eye on blood pressure and cholesterol with a clinician.",
+        "Get urgent care for new severe chest pressure or unusual shortness of breath."
+      ];
       nextStepsHtml = `
-        <p><strong>Maintain Healthy Baseline:</strong></p>
+        <p><strong>A sensible next step:</strong></p>
         <ul>
-          <li>Continue regular aerobic exercise and balanced nutrition.</li>
-          <li>Schedule routine annual health checkups and blood pressure tracking.</li>
-          <li>Seek immediate care if any sudden chest pressure or unusual shortness of breath occurs.</li>
+          ${nextStepsList.map(item => `<li>${item}</li>`).join('')}
         </ul>
       `;
     } else if (pct <= 65) {
-      category = "MODERATE RISK";
+      category = "MIXED PATTERN MATCH";
       badgeClass = "badge-yellow";
       meterColor = "#FFD84D";
       iconSvg = "⚠️";
-      explanation = `The model estimates <strong>Moderate Risk (${pct}%)</strong>. While no critical multi-vessel indicators were triggered, borderline blood pressure, moderate ST depression, or non-anginal symptoms warrant clinical attention.`;
+      explanation = `This profile has a <strong>mixed (${pct}%) match with higher-risk patterns</strong> in the training data. Some entered values, such as blood pressure or exercise-test findings, deserve a clinician’s review. This result does not confirm heart disease.`;
+      nextStepsList = [
+        "Book a routine doctor’s appointment to review these values.",
+        "Ask whether a full cholesterol test is needed.",
+        "Keep a short blood-pressure log if your clinician recommends it."
+      ];
       nextStepsHtml = `
-        <p><strong>Recommended Clinical Action:</strong></p>
+        <p><strong>A sensible next step:</strong></p>
         <ul>
-          <li><strong>Schedule a Doctor's Appointment:</strong> Review these vitals with your primary care provider.</li>
-          <li><strong>Comprehensive Lipid Panel:</strong> Check LDL, HDL, and triglyceride fractions.</li>
-          <li><strong>Ambulatory Blood Pressure Log:</strong> Keep a 14-day blood pressure reading log.</li>
+          ${nextStepsList.map(item => `<li>${item}</li>`).join('')}
         </ul>
       `;
     } else {
-      category = "HIGH RISK";
+      category = "HIGHER PATTERN MATCH";
       badgeClass = "badge-coral";
       meterColor = "#FF6B5E";
       iconSvg = "🚨";
-      explanation = `The model detects a <strong>High Risk (${pct}%)</strong> pattern. Significant predictive drivers include flat or abnormal ST slopes, exercise-induced angina, and asymptomatic chest pain patterns consistent with myocardial ischemia in dataset archives.`;
+      explanation = `This profile has a <strong>higher (${pct}%) match with higher-risk patterns</strong> in the training data. The model is especially influenced by exercise-test values and chest-discomfort information. It is a prompt to speak with a clinician—not a diagnosis.`;
+      nextStepsList = [
+        "Arrange a prompt appointment with a doctor or cardiologist and take this summary.",
+        "Let the clinician decide whether follow-up tests are appropriate.",
+        "If severe chest pain, jaw/arm pain, fainting, or shortness of breath occurs, seek emergency help now."
+      ];
       nextStepsHtml = `
-        <p><strong>Priority Medical Consultation Required:</strong></p>
+        <p><strong>A sensible next step:</strong></p>
         <ul>
-          <li><strong>Consult a Cardiologist Promptly:</strong> Bring this parameter summary to a qualified physician.</li>
-          <li><strong>Diagnostic Testing:</strong> Discuss non-invasive stress echocardiogram, coronary calcium scan, or CT angiography.</li>
-          <li><strong>Emergency Reminder:</strong> If you experience severe chest pain, radiating arm/jaw discomfort, or shortness of breath, call emergency services immediately.</li>
+          ${nextStepsList.map(item => `<li>${item}</li>`).join('')}
         </ul>
       `;
     }
 
     // Set Badge
     elements.riskBadgeTag.className = `badge ${badgeClass}`;
-    elements.riskBadgeTag.innerHTML = `${iconSvg} ${category}`;
+    elements.riskBadgeTag.textContent = `${iconSvg} ${category}`;
     elements.meterFill.style.background = meterColor;
 
     // Set Explanations
     elements.explanationText.innerHTML = explanation;
     elements.nextStepsBody.innerHTML = nextStepsHtml;
 
-    // Render Patient Contributing Indicators
-    renderPatientFactors(d, pct);
+    // Render Patient Contributing Indicators & Entered Values Summary
+    const factors = buildPatientFactors(d);
+    renderPatientFactors(factors);
+    const inputSummaryRows = buildInputSummaryRows(d);
+    renderReportInputsSummary(inputSummaryRows, generatedAt, sourceLabel);
+
+    // Save snapshot for clean printing and export
+    lastReportData = {
+      pct,
+      category,
+      badgeClass,
+      meterColor,
+      iconSvg,
+      explanationText: elements.explanationText.textContent.trim(),
+      factors,
+      inputSummaryRows,
+      nextStepsList,
+      generatedAt,
+      sourceLabel
+    };
 
     // Scroll to results on mobile devices
     if (window.innerWidth <= 860) {
@@ -380,53 +495,160 @@ const CardioApp = (() => {
     }
   }
 
-  function renderPatientFactors(d, pct) {
-    const list = elements.factorsList;
-    list.innerHTML = "";
+  function buildInputSummaryRows(d) {
+    const sexLabel = d.Sex === 'F' ? 'Female' : 'Male';
+    const fbsLabel = d.FastingBS === 1 ? 'Yes (> 120 mg/dL)' : 'No (≤ 120 mg/dL)';
+    const ecgLabels = {
+      Normal: 'Normal',
+      ST: 'ST-T abnormality',
+      LVH: 'LVH sign'
+    };
+    const slopeLabels = {
+      Up: 'Up-sloping',
+      Flat: 'Flat',
+      Down: 'Down-sloping'
+    };
+    const thalLabels = {
+      normal: 'Normal perfusion',
+      fixed: 'Fixed defect',
+      reversable: 'Reversible defect'
+    };
+    const cpLabels = {
+      ASY: 'None recorded (ASY)',
+      ATA: 'Atypical angina (ATA)',
+      NAP: 'Non-heart-related (NAP)',
+      TA: 'Typical angina (TA)'
+    };
 
+    return [
+      { label: 'Age', value: `${d.Age} years` },
+      { label: 'Sex (Dataset)', value: sexLabel },
+      { label: 'Resting BP', value: `${d.RestingBP} mm Hg` },
+      { label: 'Total Cholesterol', value: `${d.Cholesterol} mg/dL` },
+      { label: 'Fasting Blood Sugar', value: fbsLabel },
+      { label: 'Resting ECG (Report)', value: ecgLabels[d.RestingECG] || d.RestingECG },
+      { label: 'ST Slope (Report)', value: slopeLabels[d.ST_Slope] || d.ST_Slope },
+      { label: 'ST Depression (Report)', value: `${d.Oldpeak} mm` },
+      { label: 'Major Vessels (Scan)', value: `${d.ca}` },
+      { label: 'Nuclear Scan (Report)', value: thalLabels[d.thal] || d.thal },
+      { label: 'Chest Discomfort', value: cpLabels[d.ChestPainType] || d.ChestPainType },
+      { label: 'Peak Exercise HR', value: `${d.MaxHR} bpm` },
+      { label: 'Exercise Chest Pain', value: d.ExerciseAngina === 'Y' ? 'Yes' : 'No' }
+    ];
+  }
+
+  function renderReportInputsSummary(rows, generatedAt, sourceLabel) {
+    if (elements.reportTimestamp) {
+      elements.reportTimestamp.textContent = `${generatedAt} • ${sourceLabel}`;
+    }
+    const grid = elements.reportInputsGrid;
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    rows.forEach(item => {
+      const wrap = document.createElement('div');
+      wrap.className = 'report-input-item';
+
+      const dt = document.createElement('dt');
+      dt.textContent = item.label;
+
+      const dd = document.createElement('dd');
+      dd.textContent = item.value;
+
+      wrap.appendChild(dt);
+      wrap.appendChild(dd);
+      grid.appendChild(wrap);
+    });
+  }
+
+  function buildPatientFactors(d) {
     const factors = [];
 
-    // Factor 1: ST Slope
+    // 1. ST Slope (Report)
     if (d.ST_Slope === 'Flat' || d.ST_Slope === 'Down') {
-      factors.push({ name: `ST Slope: ${d.ST_Slope}`, impact: "High Risk Driver (+)", badge: "badge-coral" });
+      factors.push({ name: `Exercise ECG slope: ${d.ST_Slope}`, impact: "Raised the estimate", badge: "badge-coral" });
     } else {
-      factors.push({ name: "ST Slope: Upsloping", impact: "Protective Factor (-)", badge: "badge-green" });
+      factors.push({ name: "Exercise ECG slope: up-sloping", impact: "Lowered the estimate", badge: "badge-green" });
     }
 
-    // Factor 2: Exercise Angina
+    // 2. Exercise Angina
     if (d.ExerciseAngina === 'Y') {
-      factors.push({ name: "Exercise-Induced Angina: Yes", impact: "Elevates Ischemia (+)", badge: "badge-coral" });
+      factors.push({ name: "Chest discomfort during exercise: yes", impact: "Raised the estimate", badge: "badge-coral" });
     } else {
-      factors.push({ name: "Exercise Angina: Absent", impact: "Normal Response (-)", badge: "badge-green" });
+      factors.push({ name: "Chest discomfort during exercise: no", impact: "Lowered the estimate", badge: "badge-green" });
     }
 
-    // Factor 3: Chest Pain Type
+    // 3. Chest Pain Type
     if (d.ChestPainType === 'ASY') {
-      factors.push({ name: "Chest Pain: Asymptomatic (ASY)", impact: "Dataset Silent Risk (+)", badge: "badge-yellow" });
+      factors.push({ name: "Chest discomfort: none recorded (asymptomatic pattern)", impact: "Raised the estimate", badge: "badge-coral" });
     } else if (d.ChestPainType === 'TA') {
-      factors.push({ name: "Chest Pain: Typical Angina", impact: "Exertional Pattern (+)", badge: "badge-coral" });
+      factors.push({ name: "Chest discomfort: typical angina", impact: "Raised the estimate", badge: "badge-coral" });
+    } else if (d.ChestPainType === 'ATA') {
+      factors.push({ name: "Chest discomfort: atypical angina", impact: "Lowered the estimate", badge: "badge-green" });
     } else {
-      factors.push({ name: `Chest Pain: ${d.ChestPainType}`, impact: "Atypical / Benign (-)", badge: "badge-green" });
+      factors.push({ name: "Chest discomfort: non-heart-related pain", impact: "Lowered the estimate", badge: "badge-green" });
     }
 
-    // Factor 4: ST Depression
-    if (d.Oldpeak >= 1.5) {
-      factors.push({ name: `ST Depression: ${d.Oldpeak} mm`, impact: "Notable Depression (+)", badge: "badge-coral" });
+    // 4. ST Depression (Oldpeak - Report)
+    if (d.Oldpeak >= 1.0) {
+      factors.push({ name: `Exercise ECG ST depression: ${d.Oldpeak} mm`, impact: "Raised the estimate", badge: "badge-coral" });
+    } else if (d.Oldpeak > 0) {
+      factors.push({ name: `Exercise ECG ST depression: ${d.Oldpeak} mm`, impact: "Slightly raised the estimate", badge: "badge-yellow" });
     } else {
-      factors.push({ name: `ST Depression: ${d.Oldpeak} mm`, impact: "Minimal Deficit (-)", badge: "badge-green" });
+      factors.push({ name: "Exercise ECG ST depression: 0 mm", impact: "Lowered the estimate", badge: "badge-green" });
     }
 
-    // Factor 5: Blood Pressure
+    // 5. Supplemental Clinical Report Values (Resting ECG, Angiography vessels, Nuclear scan)
+    if (d.RestingECG === 'ST') {
+      factors.push({ name: "Resting ECG: ST-T abnormality", impact: "Raised the estimate", badge: "badge-yellow" });
+    } else if (d.RestingECG === 'LVH') {
+      factors.push({ name: "Resting ECG: LVH sign", impact: "Raised the estimate", badge: "badge-yellow" });
+    }
+
+    if (d.ca > 0) {
+      factors.push({ name: `Angiography major vessels: ${d.ca}`, impact: "Raised the estimate", badge: "badge-coral" });
+    }
+
+    if (d.thal === 'reversable') {
+      factors.push({ name: "Nuclear stress scan: reversible defect", impact: "Raised the estimate", badge: "badge-coral" });
+    } else if (d.thal === 'fixed') {
+      factors.push({ name: "Nuclear stress scan: fixed defect", impact: "Raised the estimate", badge: "badge-yellow" });
+    }
+
+    // 6. Blood Pressure, Cholesterol, Fasting BS & Peak Exercise Heart Rate
     if (d.RestingBP >= 140) {
-      factors.push({ name: `Resting BP: ${d.RestingBP} mm Hg`, impact: "Hypertension Stage (+)", badge: "badge-yellow" });
+      factors.push({ name: `Resting blood pressure: ${d.RestingBP} mm Hg`, impact: "Raised the estimate", badge: "badge-yellow" });
     }
+    if (d.Cholesterol >= 240) {
+      factors.push({ name: `Total cholesterol: ${d.Cholesterol} mg/dL`, impact: "Raised the estimate", badge: "badge-yellow" });
+    }
+    if (d.FastingBS === 1) {
+      factors.push({ name: "Fasting blood sugar: > 120 mg/dL", impact: "Raised the estimate", badge: "badge-yellow" });
+    }
+    if ((220 - d.Age) - d.MaxHR > 30) {
+      factors.push({ name: `Peak exercise heart rate: ${d.MaxHR} bpm`, impact: "Raised the estimate", badge: "badge-yellow" });
+    }
+
+    return factors;
+  }
+
+  function renderPatientFactors(factors) {
+    const list = elements.factorsList;
+    if (!list) return;
+    list.innerHTML = "";
 
     factors.forEach(f => {
       const li = document.createElement('li');
-      li.innerHTML = `
-        <span>${f.name}</span>
-        <span class="badge ${f.badge}">${f.impact}</span>
-      `;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = f.name;
+
+      const badgeSpan = document.createElement('span');
+      badgeSpan.className = `badge ${f.badge}`;
+      badgeSpan.textContent = f.impact;
+
+      li.appendChild(nameSpan);
+      li.appendChild(badgeSpan);
       list.appendChild(li);
     });
   }
@@ -631,9 +853,110 @@ const CardioApp = (() => {
   }
 
   // 8. Report Print & Summary Export
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function buildPrintableReportHtml(report) {
+    const rowsHtml = report.inputSummaryRows
+      .map(r => `<div class="kv"><span class="k">${escapeHtml(r.label)}</span><span class="v">${escapeHtml(r.value)}</span></div>`)
+      .join('');
+    const factorsHtml = report.factors
+      .map(f => `<li><span>${escapeHtml(f.name)}</span><strong>${escapeHtml(f.impact)}</strong></li>`)
+      .join('');
+    const stepsHtml = report.nextStepsList
+      .map(s => `<li>${escapeHtml(s)}</li>`)
+      .join('');
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CardioCheck Educational Summary Report</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; background: #fff; margin: 24px auto; max-width: 780px; padding: 0 16px; line-height: 1.5; }
+    .card { border: 3px solid #111; border-radius: 6px; padding: 24px; }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 16px; }
+    .brand { font-weight: 800; font-size: 20px; }
+    .meta { font-size: 12px; color: #444; }
+    .score-box { background: #F7F3E8; border: 2px solid #111; border-radius: 6px; padding: 16px; text-align: center; margin-bottom: 16px; }
+    .score-num { font-size: 48px; font-weight: 800; line-height: 1; }
+    .score-cat { display: inline-block; margin-top: 8px; padding: 4px 10px; border: 2px solid #111; font-weight: 800; font-size: 13px; background: ${escapeHtml(report.meterColor)}; }
+    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; margin: 16px 0 8px; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kv { border: 1.5px solid #111; border-radius: 4px; padding: 6px 10px; background: #F7F3E8; }
+    .k { display: block; font-size: 11px; font-weight: 700; color: #444; text-transform: uppercase; }
+    .v { display: block; font-size: 13px; font-weight: 700; }
+    ul.factors { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+    ul.factors li { display: flex; justify-content: space-between; border: 1.5px solid #111; border-radius: 4px; padding: 6px 10px; font-size: 13px; }
+    .next-steps { background: #FFD84D; border: 2px solid #111; border-radius: 6px; padding: 12px 16px; margin-top: 16px; }
+    .disclaimer { border: 2px solid #111; border-radius: 6px; padding: 10px 14px; margin-top: 16px; font-size: 12px; color: #333; }
+    .print-bar { margin-top: 16px; text-align: right; }
+    .print-bar button { padding: 8px 14px; border: 2px solid #111; background: #3B82F6; font-weight: 800; cursor: pointer; }
+    @media print { .print-bar { display: none; } body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="brand">CARDIOCHECK — EDUCATIONAL SUMMARY</div>
+      <div class="meta">${escapeHtml(report.generatedAt)} • ${escapeHtml(report.sourceLabel)}</div>
+    </div>
+    <div class="score-box">
+      <div class="score-num">${report.pct}%</div>
+      <div class="score-cat">${escapeHtml(report.iconSvg)} ${escapeHtml(report.category)}</div>
+    </div>
+    <h2>What This Means</h2>
+    <p>${escapeHtml(report.explanationText)}</p>
+    <h2>What Most Affected This Result</h2>
+    <ul class="factors">${factorsHtml}</ul>
+    <h2>Entered Clinical Values</h2>
+    <div class="grid">${rowsHtml}</div>
+    <div class="next-steps">
+      <strong>What To Do Next</strong>
+      <ul>${stepsHtml}</ul>
+    </div>
+    <div class="disclaimer">
+      <strong>NOT A MEDICAL DIAGNOSIS:</strong> CardioCheck is an educational screening-literacy tool based on historical dataset correlations. Always consult a qualified healthcare professional for diagnosis or treatment.
+    </div>
+    <div class="print-bar">
+      <button onclick="window.print()">Print Report</button>
+    </div>
+  </div>
+</body>
+</html>`;
+  }
+
   function setupReportPrint() {
     document.getElementById('printReportBtn')?.addEventListener('click', () => {
+      if (!lastReportData) return;
+      switchView('assessment');
       window.print();
+    });
+
+    document.getElementById('exportReportBtn')?.addEventListener('click', () => {
+      if (!lastReportData) return;
+      const htmlContent = buildPrintableReportHtml(lastReportData);
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `cardiocheck-summary-${dateTag}.html`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    elements.modifyValuesBtn?.addEventListener('click', () => {
+      elements.form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
